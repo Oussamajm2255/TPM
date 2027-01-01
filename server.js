@@ -162,22 +162,50 @@ app.post('/api/planning', async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    // Clear existing only if replacement
-    if (entries.length > 10) await client.query('DELETE FROM planning');
+    // Full replacement: remove only the entries that disappeared. Deleting everything would
+    // clear audits.plan_id (ON DELETE SET NULL) for every audit.
+    if (entries.length > 10) await client.query('DELETE FROM planning WHERE NOT (id = ANY($1))', [entries.map(e => e.id)]);
     for (const e of entries) {
       await client.query(
-        `INSERT INTO planning (id, date, technician_id, project_id, line_id, status, unplanned) VALUES ($1,$2,$3,$4,$5,$6,$7)
-         ON CONFLICT (id) DO UPDATE SET date=$2, technician_id=$3, project_id=$4, line_id=$5, status=$6, unplanned=$7`,
-        [e.id, e.date, e.technicianId || e.technician_id, e.projectId || e.project_id, e.lineId || e.line_id, e.status || 'todo', e.unplanned || false]
+        `INSERT INTO planning (id, date, technician_id, project_id, line_id, status, unplanned, reason, rescheduled, overflow)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         ON CONFLICT (id) DO UPDATE SET date=$2, technician_id=$3, project_id=$4, line_id=$5, status=$6, unplanned=$7,
+          reason=$8, rescheduled=$9, overflow=$10`,
+        [e.id, e.date, e.technicianId || e.technician_id, e.projectId || e.project_id, e.lineId || e.line_id, e.status || 'todo', e.unplanned || false,
+          e.reason || null, e.rescheduled || false, e.overflow || false]
       );
     }
     await client.query('COMMIT');
     res.json(entries);
   } catch (e) {
     await client.query('ROLLBACK');
+    console.error('POST /api/planning failed:', e.message);
     res.status(500).json({ error: e.message });
   } finally {
     client.release();
+  }
+});
+
+// Update a single planning entry (status, technician, urgency…) without touching the others
+const PLAN_COLUMNS = {
+  date: 'date', technicianId: 'technician_id', projectId: 'project_id', lineId: 'line_id',
+  status: 'status', unplanned: 'unplanned', reason: 'reason',
+};
+
+app.patch('/api/planning/:id', async (req, res) => {
+  const fields = Object.keys(req.body).filter(k => Object.hasOwn(PLAN_COLUMNS, k));
+  if (!fields.length) return res.status(400).json({ error: 'Nothing to update' });
+  try {
+    const sets = fields.map((k, i) => `${PLAN_COLUMNS[k]} = $${i + 2}`).join(', ');
+    const { rowCount } = await pool.query(
+      `UPDATE planning SET ${sets} WHERE id = $1`,
+      [req.params.id, ...fields.map(k => req.body[k])]
+    );
+    if (!rowCount) return res.status(404).json({ error: 'Planning entry not found' });
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('PATCH /api/planning failed:', e.message);
+    res.status(500).json({ error: e.message });
   }
 });
 
@@ -202,6 +230,7 @@ app.get('/api/audits', async (req, res) => {
       projectId: a.project_id, projectName: a.project_name,
       lineId: a.line_id, lineName: a.line_name,
       machineIssues: a.machine_issues, technicianId: a.technician_id, planId: a.plan_id,
+      gapLeader: a.gap_leader,
     })));
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -209,28 +238,38 @@ app.get('/api/audits', async (req, res) => {
 });
 
 app.post('/api/audits', async (req, res) => {
-  const audits = Array.isArray(req.body) ? req.body : [req.body];
+  const body = Array.isArray(req.body) ? req.body : [req.body];
+  // Only insert new audits. Rows carrying created_at already exist in the database and are never
+  // rewritten (tabs opened before this change still send the whole list).
+  const audits = body.filter(a => !a.created_at);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // The server assigns ids, one submission at a time, so two users can't take the same number
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext('audits_id'))`);
+    const { rows } = await client.query(
+      `SELECT COALESCE(MAX(SUBSTRING(id FROM 2)::bigint), 0) AS max FROM audits WHERE id ~ '^A[0-9]+$'`
+    );
+    let next = Number(rows[0].max);
+    const saved = [];
     for (const a of audits) {
+      const id = `A${++next}`;
       await client.query(
         `INSERT INTO audits (id, plan_id, date, technician_id, auditeur, superviseur, gap_leader,
           project_id, project_name, line_id, line_name, machine_issues, answers, actions, score, status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
-         ON CONFLICT (id) DO UPDATE SET
-          plan_id=$2, date=$3, technician_id=$4, auditeur=$5, superviseur=$6, gap_leader=$7,
-          project_id=$8, project_name=$9, line_id=$10, line_name=$11, machine_issues=$12, answers=$13, actions=$14, score=$15, status=$16`,
-        [a.id, a.planId || null, a.date, a.technicianId || null, a.auditeur, a.superviseur, a.gapLeader,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+        [id, a.planId || null, a.date, a.technicianId || null, a.auditeur, a.superviseur, a.gapLeader,
           a.projectId, a.projectName, a.lineId, a.lineName,
           JSON.stringify(a.machineIssues || []), JSON.stringify(a.answers || {}), JSON.stringify(a.actions || []),
           a.score || 0, a.status || 'draft']
       );
+      saved.push({ ...a, id });
     }
     await client.query('COMMIT');
-    res.json(audits);
+    res.json(saved);
   } catch (e) {
     await client.query('ROLLBACK');
+    console.error('POST /api/audits failed:', e.message);
     res.status(500).json({ error: e.message });
   } finally {
     client.release();

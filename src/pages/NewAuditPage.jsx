@@ -110,9 +110,12 @@ export default function NewAuditPage() {
         score,
       });
       if (planId) {
-        await useAppStore.getState().updatePlanEntry(planId, { status: 'done' });
+        // The linked audit already marks the task as done in the UI, so don't block on this
+        await useAppStore.getState().updatePlanEntry(planId, { status: 'done' }).catch(console.warn);
       }
       navigate('/audits');
+    } catch (e) {
+      alert(`L'audit n'a pas été enregistré (${e.message}). Vos réponses sont conservées, réessayez.`);
     } finally { setSaving(false); }
   };
 

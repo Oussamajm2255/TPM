@@ -1,23 +1,11 @@
 import { dataClient } from './dataClient';
 
-function nextId(items, prefix = 'A') {
-  const max = items.reduce((m, x) => {
-    const n = parseInt(String(x.id).replace(/^\D+/, ''), 10);
-    return Number.isFinite(n) && n > m ? n : m;
-  }, 0);
-  return `${prefix}${max + 1}`;
-}
-
 export const auditService = {
   list: () => dataClient.get('audits'),
   checklist: () => dataClient.get('checklist'),
 
-  async create(audit) {
-    return dataClient.patch('audits', (prev) => {
-      const item = { ...audit, id: audit.id || nextId(prev, 'A'), createdAt: Date.now() };
-      return [...prev, item];
-    });
-  },
+  // Sends only the new audit; the server assigns its id
+  create: (audit) => dataClient.set('audits', audit),
 
   async update(id, patch) {
     return dataClient.patch('audits', (prev) =>

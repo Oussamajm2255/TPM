@@ -106,24 +106,29 @@ export const useAppStore = create((set, get) => ({
   // --- audits
   async createAudit(audit) {
     await auditService.create(audit);
-    const audits = await auditService.list();
-    set({ audits });
 
-    // --- Notify Admins
-    const admins = get().users.filter(u => u.role === 'admin' || u.role === 'manager');
-    const sender = get().currentUser;
-    
-    for (const admin of admins) {
-      if (admin.id === sender?.id) continue;
-      
-      const isCritical = audit.score < 60;
-      await notificationService.create({
-        user_id: admin.id,
-        type: isCritical ? 'danger' : 'success',
-        title: isCritical ? 'ALERTE: Score Critique' : 'Nouvel Audit',
-        message: `${audit.projectName} - ${audit.lineName} par ${audit.auditeur} : ${audit.score}%`,
-        link: '/audits'
-      });
+    // The audit is saved: a failure below must not look like a failed submission (retry = duplicate)
+    try {
+      set({ audits: await auditService.list() });
+
+      // --- Notify Admins
+      const admins = get().users.filter(u => u.role === 'admin' || u.role === 'manager');
+      const sender = get().currentUser;
+
+      for (const admin of admins) {
+        if (admin.id === sender?.id) continue;
+
+        const isCritical = audit.score < 60;
+        await notificationService.create({
+          user_id: admin.id,
+          type: isCritical ? 'danger' : 'success',
+          title: isCritical ? 'ALERTE: Score Critique' : 'Nouvel Audit',
+          message: `${audit.projectName} - ${audit.lineName} par ${audit.auditeur} : ${audit.score}%`,
+          link: '/audits'
+        });
+      }
+    } catch (e) {
+      console.warn('Audit saved, follow-up failed:', e);
     }
   },
   async updateAudit(id, patch) {

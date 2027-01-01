@@ -64,9 +64,13 @@ export const planningService = {
   },
 
   async updateEntry(id, patch) {
-    return dataClient.patch('planning', (prev) =>
-      prev.map((p) => (p.id === id ? { ...p, ...patch } : p))
-    );
+    const res = await fetch(`/api/planning/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) throw new Error('API error');
+    return dataClient.get('planning');
   },
 
   async removeEntry(id) {
