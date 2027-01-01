@@ -10,7 +10,7 @@ const tone = (s) => (s >= 80 ? '#10B981' : s >= 60 ? '#F59E0B' : '#E11D48');
 const fmtDate = (ts) => new Date(ts).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
 const fmtMonth = (ts) => new Date(ts).toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' });
 
-function prepare(history) {
+function prepare(history, labels) {
   const byDate = new Map();
   for (const h of history) byDate.set(h.date, [...(byDate.get(h.date) || []), h.score]);
   const points = [...byDate.entries()]
@@ -23,7 +23,7 @@ function prepare(history) {
   const min = Math.min(...points.map((p) => p.score));
 
   // Percent labels only where there is room; the lowest and latest are always shown
-  const spacing = (last - first) / 32;
+  const spacing = (last - first) / labels;
   let shown = -Infinity;
   points.forEach((p, i) => {
     const key = p.score === min || i === points.length - 1;
@@ -79,9 +79,27 @@ const Figure = ({ label, value }) => (
   </div>
 );
 
-export default function LineHistoryChart({ history }) {
-  const data = prepare(history);
+// width: fixed size for printing (the responsive container has no size there)
+export default function LineHistoryChart({ history, width }) {
+  const data = prepare(history, width ? 20 : 32);
   if (!data) return <div className="h-[320px] grid place-items-center text-sm text-slate-400">Aucun audit pour cette ligne</div>;
+
+  const chart = (
+    <BarChart data={data.points} width={width} height={width && 300} margin={{ top: 20, right: 12, bottom: 4, left: 0 }}>
+      <CartesianGrid vertical={false} stroke="#eef2f7" />
+      <XAxis type="number" dataKey="ts" domain={data.domain} ticks={data.ticks} tickFormatter={fmtMonth}
+        axisLine={{ stroke: '#e2e8f0' }} tickLine tick={{ fill: '#64748B', fontSize: 11 }} />
+      <YAxis domain={[0, 100]} ticks={[0, 20, 40, 60, 80, 100]} unit="%" axisLine={false} tickLine={false}
+        tick={{ fill: '#94A3B8', fontSize: 11 }} />
+      {data.gaps.map((g) => (
+        <ReferenceArea key={g.from} x1={g.from + 2 * DAY} x2={g.to - 2 * DAY} fill="#f1f5f9" fillOpacity={0.8}
+          label={{ value: `Aucun audit · ${g.days} j`, fill: '#94A3B8', fontSize: 11, fontWeight: 600 }} />
+      ))}
+      <ReferenceLine y={data.avg} stroke="#6366F1" strokeDasharray="4 4" />
+      <Tooltip content={<HistoryTooltip />} cursor={{ stroke: '#c7d2fe' }} />
+      <Bar dataKey="score" barSize={8} shape={<Lollipop />} isAnimationActive={false} />
+    </BarChart>
+  );
 
   return (
     <div>
@@ -101,23 +119,8 @@ export default function LineHistoryChart({ history }) {
         </div>
       </div>
 
-      <div className="h-[290px] sm:h-[320px] w-full mt-4">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data.points} margin={{ top: 20, right: 12, bottom: 4, left: 0 }}>
-            <CartesianGrid vertical={false} stroke="#eef2f7" />
-            <XAxis type="number" dataKey="ts" domain={data.domain} ticks={data.ticks} tickFormatter={fmtMonth}
-              axisLine={{ stroke: '#e2e8f0' }} tickLine tick={{ fill: '#64748B', fontSize: 11 }} />
-            <YAxis domain={[0, 100]} ticks={[0, 20, 40, 60, 80, 100]} unit="%" axisLine={false} tickLine={false}
-              tick={{ fill: '#94A3B8', fontSize: 11 }} />
-            {data.gaps.map((g) => (
-              <ReferenceArea key={g.from} x1={g.from + 2 * DAY} x2={g.to - 2 * DAY} fill="#f1f5f9" fillOpacity={0.8}
-                label={{ value: `Aucun audit · ${g.days} j`, fill: '#94A3B8', fontSize: 11, fontWeight: 600 }} />
-            ))}
-            <ReferenceLine y={data.avg} stroke="#6366F1" strokeDasharray="4 4" />
-            <Tooltip content={<HistoryTooltip />} cursor={{ stroke: '#c7d2fe' }} />
-            <Bar dataKey="score" barSize={8} shape={<Lollipop />} isAnimationActive={false} />
-          </BarChart>
-        </ResponsiveContainer>
+      <div className={width ? 'mt-3' : 'h-[290px] sm:h-[320px] w-full mt-4'}>
+        {width ? chart : <ResponsiveContainer width="100%" height="100%">{chart}</ResponsiveContainer>}
       </div>
     </div>
   );

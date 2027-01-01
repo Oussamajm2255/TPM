@@ -1,4 +1,6 @@
 import { useMemo, useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { FileDown } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Cell, LabelList,
@@ -7,6 +9,7 @@ import {
 import { useAppStore } from '../store/useAppStore';
 import { actionService } from '../services/actionService';
 import { auditService } from '../services/auditService';
+import PerformanceReport from '../components/dashboard/PerformanceReport';
 import LineHistoryChart from '../components/dashboard/LineHistoryChart';
 import Badge from '../components/common/Badge';
 import { toISO } from '../utils/dateUtils';
@@ -28,6 +31,16 @@ function Stat({ label, value, hint, tone = 'brand' }) {
     </div>
   );
 }
+
+// Off-screen while preparing; on paper it is the only thing on the page
+const PRINT_CSS = `
+.perf-print { position: absolute; left: -10000px; top: 0; }
+@page { size: A4; margin: 10mm; }
+@media print {
+  html, body { height: auto !important; background: #fff !important; }
+  body > #root { display: none !important; }
+  .perf-print { position: static; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}`;
 
 export default function DashboardPage() {
   const { projects, audits, users, planning, currentUser } = useAppStore((s) => ({
@@ -78,6 +91,20 @@ export default function DashboardPage() {
       setDateRange({ from: `${year - 1}-01-01`, to: `${year - 1}-12-31` });
     }
   };
+
+  // --- PDF export: mount the report off-screen, then print it
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    if (!printing) return;
+    const title = document.title;
+    const scope = drill.level === 'global' ? 'Projets' : drill.name;
+    document.title = `Performance_${scope}_${dateRange.from}_${dateRange.to}`;
+    const done = () => setPrinting(false);
+    window.addEventListener('afterprint', done);
+    // let the chart and logo render before opening the dialog
+    const timer = setTimeout(() => window.print(), 400);
+    return () => { clearTimeout(timer); window.removeEventListener('afterprint', done); document.title = title; };
+  }, [printing]);
 
   // --- Breadcrumb Navigation
   const handleReset = () => setDrill({ level: 'global', id: null, name: '' });
@@ -339,9 +366,14 @@ export default function DashboardPage() {
               {drill.level === 'line' ? 'Espacement à l’échelle réelle du temps' : 'Cliquez sur une barre pour explorer les details'}
             </p>
           </div>
-          {drill.level !== 'global' && (
-            <button onClick={handleReset} className="btn-secondary !py-1 text-xs">Retour vue globale</button>
-          )}
+          <div className="flex gap-2">
+            {drill.level !== 'global' && (
+              <button onClick={handleReset} className="btn-secondary !py-1 text-xs">Retour vue globale</button>
+            )}
+            <button onClick={() => setPrinting(true)} className="btn-primary !py-1 !px-3 text-xs">
+              <FileDown className="w-4 h-4" /> Exporter en PDF
+            </button>
+          </div>
         </div>
 
         {drill.level === 'line' ? (
@@ -428,6 +460,14 @@ export default function DashboardPage() {
           <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-indigo-100 rounded-full blur-3xl" />
         </div>
       </div>
+
+      {printing && createPortal(
+        <div className="perf-print">
+          <style>{PRINT_CSS}</style>
+          <PerformanceReport drill={drill} dateRange={dateRange} audits={audits} projects={projects} />
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }
