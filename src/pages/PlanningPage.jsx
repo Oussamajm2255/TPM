@@ -221,7 +221,7 @@ function Row({ label, value, max }) {
 }
 
 function UnplannedModal({ open, onClose, projects, technicians, onSubmit }) {
-  const [date, setDate] = useState(toISO(new Date(2026, 0, 1)));
+  const [date, setDate] = useState(toISO(new Date()));
   const [technicianId, setTechnicianId] = useState('');
   const [projectId, setProjectId] = useState('');
   const [lineId, setLineId] = useState('');

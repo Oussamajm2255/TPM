@@ -2,11 +2,12 @@ import { useMemo, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Cell, LabelList,
-  LineChart, Line as ReLine, AreaChart, Area
+  LineChart, Line as ReLine
 } from 'recharts';
 import { useAppStore } from '../store/useAppStore';
 import { actionService } from '../services/actionService';
 import { auditService } from '../services/auditService';
+import LineHistoryChart from '../components/dashboard/LineHistoryChart';
 import Badge from '../components/common/Badge';
 import { toISO } from '../utils/dateUtils';
 
@@ -52,13 +53,13 @@ export default function DashboardPage() {
     })();
   }, [audits]);
   const [dateRange, setDateRange] = useState({
-    from: '2026-01-01',
-    to: '2026-12-31'
+    from: `${new Date().getFullYear()}-01-01`,
+    to: `${new Date().getFullYear()}-12-31`
   });
 
   const handleQuickSelect = (type) => {
     const today = new Date();
-    const year = 2026; // Keeping it consistent with user requirement
+    const year = today.getFullYear();
     
     if (type === 'today') {
       const iso = toISO(today);
@@ -73,6 +74,8 @@ export default function DashboardPage() {
       setDateRange({ from: first, to: last });
     } else if (type === 'year') {
       setDateRange({ from: `${year}-01-01`, to: `${year}-12-31` });
+    } else if (type === 'prev-year') {
+      setDateRange({ from: `${year - 1}-01-01`, to: `${year - 1}-12-31` });
     }
   };
 
@@ -177,7 +180,8 @@ export default function DashboardPage() {
             <option value="today">Aujourd'hui</option>
             <option value="this-month">Ce mois</option>
             <option value="last-month">Mois dernier</option>
-            <option value="year">Année 2026</option>
+            <option value="year">Année {new Date().getFullYear()}</option>
+              <option value="prev-year">Année {new Date().getFullYear() - 1}</option>
             <option value="custom" disabled>Période perso</option>
           </select>
           <div className="w-px h-4 bg-slate-200" />
@@ -332,7 +336,7 @@ export default function DashboardPage() {
               {drill.level === 'line' && `Historique de la Ligne : ${drill.name}`}
             </h2>
             <p className="text-xs text-slate-400 font-medium">
-              Cliquez sur une barre pour explorer les details
+              {drill.level === 'line' ? 'Espacement à l’échelle réelle du temps' : 'Cliquez sur une barre pour explorer les details'}
             </p>
           </div>
           {drill.level !== 'global' && (
@@ -340,23 +344,11 @@ export default function DashboardPage() {
           )}
         </div>
 
+        {drill.level === 'line' ? (
+          <LineHistoryChart history={lineHistory} />
+        ) : (
         <div className="h-[290px] sm:h-[320px] md:h-[350px] w-full mt-4">
           <ResponsiveContainer width="100%" height="100%">
-            {drill.level === 'line' ? (
-              <AreaChart data={lineHistory}>
-                <defs>
-                  <linearGradient id="colorScore" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#4F46E5" stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor="#4F46E5" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{fill: '#94A3B8', fontSize: 11}} dy={10} />
-                <YAxis domain={[0, 100]} axisLine={false} tickLine={false} tick={{fill: '#94A3B8', fontSize: 11}} dx={-10} />
-                <RechartsTooltip content={<CustomTooltip />} />
-                <Area type="monotone" dataKey="score" stroke="#4F46E5" strokeWidth={3} fillOpacity={1} fill="url(#colorScore)" animationDuration={1000} />
-              </AreaChart>
-            ) : (
               <BarChart data={drill.level === 'global' ? globalData : projectData}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
                 <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#475569', fontSize: 13, fontWeight: 600}} dy={10} angle={0} interval={0} />
@@ -385,9 +377,9 @@ export default function DashboardPage() {
                   <LabelList dataKey="score" position="insideTop" fill="#fff" fontSize={13} fontWeight={700} formatter={(v) => `${v}%`} />
                 </Bar>
               </BarChart>
-            )}
           </ResponsiveContainer>
         </div>
+        )}
       </div>
       )}
 

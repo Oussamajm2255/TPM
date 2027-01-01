@@ -194,7 +194,7 @@ export default function TasksPage() {
           {isTech
             ? `Bonjour ${currentUser.displayName}, vous avez ${pendingCount} audit(s) à réaliser.`
             : `${pendingCount} tâches en cours · ${doneCount} terminées`}
-          <span className="text-xs text-slate-400 ml-2">· Période : 2026</span>
+          <span className="text-xs text-slate-400 ml-2">· Période : {new Date().getFullYear()}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
           {!isTech && (
