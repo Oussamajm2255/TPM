@@ -5,7 +5,7 @@ import path from 'path';
 
 const password = 'Oussamabiat2026**';
 const projectRef = 'qllvzvejicszsqzglhdq';
-const connectionString = `postgresql://postgres:${encodeURIComponent(password)}@db.${projectRef}.supabase.co:5432/postgres`;
+const connectionString = process.env.DATABASE_URL;
 
 async function seed() {
   const client = new Client({ connectionString });

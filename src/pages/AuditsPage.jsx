@@ -43,7 +43,7 @@ export default function AuditsPage() {
   const techs = users.filter((u) => u.role === 'technician');
 
   const handleClearAll = async () => {
-    if (!confirm('Supprimer TOUS les audits ? Cette action est irréversible.')) return;
+    if (prompt('Supprimer TOUS les audits ? Cette action est irréversible. Tapez SUPPRIMER pour confirmer.') !== 'SUPPRIMER') return;
     setBusy(true);
     try { await clearAllAudits(); } 
     catch (err) { alert('Erreur lors de la suppression'); }

@@ -14,11 +14,10 @@ export const auditService = {
   },
 
   async remove(id) {
-    return dataClient.patch('audits', (prev) => prev.filter((a) => a.id !== id));
+    const res = await fetch(`/api/audits/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('API error');
   },
-  async clearAll() {
-    return dataClient.set('audits', []);
-  },
+  clearAll: () => dataClient.clear('audits'),
 
   computeScore(checklist, answers, machineCount = 0) {
     if (!checklist?.items?.length) return 0;

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 const { Client } = pg;
 
 const client = new Client({
-    connectionString: 'postgresql://postgres:CZeSHKOIpDMpDdEvFsYXFIewCANuYrau@thomas.proxy.rlwy.net:36925/railway',
+    connectionString: process.env.DATABASE_URL,
     ssl: { rejectUnauthorized: false },
 });
 

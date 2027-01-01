@@ -1,5 +1,5 @@
 import pg from 'pg';
-const c = new pg.Client({connectionString:'postgresql://postgres:CZeSHKOIpDMpDdEvFsYXFIewCANuYrau@thomas.proxy.rlwy.net:36925/railway',ssl:{rejectUnauthorized:false}});
+const c = new pg.Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});
 await c.connect();
 const r = await c.query(`SELECT count(*) as audits, round(avg(score),1) as avg_score, count(*) filter (where score>=80) as good, count(*) filter (where score<60) as critical FROM audits`);
 console.log('Audits:', r.rows[0]);

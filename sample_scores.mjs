@@ -1,5 +1,5 @@
 import pg from 'pg';
-const c = new pg.Client({connectionString:'postgresql://postgres:CZeSHKOIpDMpDdEvFsYXFIewCANuYrau@thomas.proxy.rlwy.net:36925/railway',ssl:{rejectUnauthorized:false}});
+const c = new pg.Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});
 await c.connect();
 const r = await c.query(`SELECT id, score, plan_id, date, project_name, line_name FROM audits ORDER BY score LIMIT 5`);
 console.log('Lowest 5:');
